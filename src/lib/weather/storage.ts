@@ -1,6 +1,5 @@
 // Local storage helpers for SkyCast
 const KEYS = {
-  apiKey: "skycast:apiKey",
   unit: "skycast:unit",
   theme: "skycast:theme",
   favorites: "skycast:favorites",
@@ -10,14 +9,7 @@ const KEYS = {
 
 const isBrowser = () => typeof window !== "undefined";
 
-// Default API key baked into the build (public client-side key)
-const DEFAULT_API_KEY = (import.meta.env.VITE_OPENWEATHER_API_KEY as string | undefined) ?? "";
-
 export const storage = {
-  getApiKey: (): string =>
-    (isBrowser() ? localStorage.getItem(KEYS.apiKey) ?? "" : "") || DEFAULT_API_KEY,
-  setApiKey: (v: string) => isBrowser() && localStorage.setItem(KEYS.apiKey, v),
-
   getUnit: (): "metric" | "imperial" =>
     (isBrowser() ? (localStorage.getItem(KEYS.unit) as "metric" | "imperial") : null) || "metric",
   setUnit: (v: "metric" | "imperial") => isBrowser() && localStorage.setItem(KEYS.unit, v),

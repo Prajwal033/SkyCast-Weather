@@ -2,11 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search, MapPin, Star, StarOff, Loader2, Sun, Moon, Wind, Droplets,
-  Gauge, Eye, EyeOff, Sunrise, Sunset, ThermometerSun, RefreshCw, X, Key,
-  CheckCircle2, AlertCircle,
+  Gauge, Eye, Sunrise, Sunset, ThermometerSun, RefreshCw, X,
 } from "lucide-react";
 
-import { api, validateApiKeyFormat, type Unit } from "@/lib/weather/api";
+import { api, type Unit } from "@/lib/weather/api";
 import { storage } from "@/lib/weather/storage";
 import {
   aggregateDaily, classify, fmtDay, fmtHour, fmtTime, speedUnit, tempUnit,
@@ -19,7 +18,6 @@ type Forecast = any;
 const REFRESH_MS = 10 * 60 * 1000;
 
 export function Dashboard() {
-  const [apiKey, setApiKeyState] = useState("");
   const [unit, setUnit] = useState<Unit>("metric");
   const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [query, setQuery] = useState("");
@@ -29,12 +27,10 @@ export function Dashboard() {
   const [error, setError] = useState<string>("");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [history, setHistory] = useState<string[]>([]);
-  const [showKey, setShowKey] = useState(false);
   const refreshTimer = useRef<number | null>(null);
 
   // Hydrate from local storage
   useEffect(() => {
-    setApiKeyState(storage.getApiKey());
     setUnit(storage.getUnit());
     setTheme(storage.getTheme());
     setFavorites(storage.getFavorites());
@@ -50,16 +46,11 @@ export function Dashboard() {
 
   const loadByCity = useCallback(
     async (city: string) => {
-      if (!apiKey) {
-        setError("Add your free OpenWeatherMap API key to get started.");
-        setShowKey(true);
-        return;
-      }
       setLoading(true);
       setError("");
       try {
-        const cur = await api.currentByCity(city, apiKey, unit);
-        const fc = await api.forecastByCoords(cur.coord.lat, cur.coord.lon, apiKey, unit);
+        const cur = await api.currentByCity(city, unit);
+        const fc = await api.forecastByCoords(cur.coord.lat, cur.coord.lon, unit);
         setCurrent(cur);
         setForecast(fc);
         storage.setLastCity(cur.name);
@@ -71,21 +62,16 @@ export function Dashboard() {
         setLoading(false);
       }
     },
-    [apiKey, unit],
+    [unit],
   );
 
   const loadByCoords = useCallback(
     async (lat: number, lon: number) => {
-      if (!apiKey) {
-        setError("Add your free OpenWeatherMap API key to get started.");
-        setShowKey(true);
-        return;
-      }
       setLoading(true);
       setError("");
       try {
-        const cur = await api.currentByCoords(lat, lon, apiKey, unit);
-        const fc = await api.forecastByCoords(lat, lon, apiKey, unit);
+        const cur = await api.currentByCoords(lat, lon, unit);
+        const fc = await api.forecastByCoords(lat, lon, unit);
         setCurrent(cur);
         setForecast(fc);
         storage.setLastCity(cur.name);
@@ -95,12 +81,11 @@ export function Dashboard() {
         setLoading(false);
       }
     },
-    [apiKey, unit],
+    [unit],
   );
 
   // Initial fetch
   useEffect(() => {
-    if (!apiKey) return;
     const last = storage.getLastCity();
     if (last) {
       void loadByCity(last);
@@ -114,7 +99,7 @@ export function Dashboard() {
       void loadByCity("London");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiKey, unit]);
+  }, [unit]);
 
   // Auto-refresh every 10 minutes
   useEffect(() => {
@@ -163,14 +148,6 @@ export function Dashboard() {
     void loadByCity(q);
     setQuery("");
   }
-
-  function saveKey(k: string) {
-    storage.setApiKey(k.trim());
-    setApiKeyState(k.trim());
-    setShowKey(false);
-    setError("");
-  }
-
 
   return (
     <div className="sky-shell">
@@ -243,14 +220,6 @@ export function Dashboard() {
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-            <button
-              className="sky-icon-btn"
-              title="API key"
-              aria-label="API key settings"
-              onClick={() => setShowKey(true)}
-            >
-              <Key className="h-4 w-4" />
-            </button>
           </div>
         </header>
 
@@ -279,29 +248,6 @@ export function Dashboard() {
             <span>Fetching the sky…</span>
           </div>
         )}
-
-        {!apiKey && !current && !loading && (
-          <div className="sky-loading glass" style={{ flexDirection: "column", textAlign: "center", gap: "0.75rem" }}>
-            <Key className="h-8 w-8 opacity-80" />
-            <div>
-              <h2 className="text-lg font-semibold">Welcome to SkyCast</h2>
-              <p className="text-sm opacity-80 max-w-md">
-                To get started, add a free OpenWeatherMap API key. It's stored only in your browser.
-              </p>
-            </div>
-            <button className="sky-btn sky-btn--primary" onClick={() => setShowKey(true)}>
-              Add API key
-            </button>
-            <a
-              href="https://home.openweathermap.org/users/sign_up"
-              target="_blank" rel="noreferrer"
-              className="text-xs underline opacity-80"
-            >
-              Don't have one? Get a free key →
-            </a>
-          </div>
-        )}
-
 
         {current && (
           <main className="sky-main">
@@ -414,14 +360,6 @@ export function Dashboard() {
           <span>Powered by OpenWeatherMap · Auto-refreshes every 10 min</span>
         </footer>
       </div>
-
-      {showKey && (
-        <ApiKeyModal
-          initial={apiKey}
-          onClose={() => setShowKey(false)}
-          onSave={saveKey}
-        />
-      )}
     </div>
   );
 }
@@ -437,120 +375,3 @@ function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; 
     </div>
   );
 }
-
-function ApiKeyModal({
-  initial, onClose, onSave,
-}: { initial: string; onClose: () => void; onSave: (k: string) => void }) {
-  const [val, setVal] = useState(initial);
-  const [show, setShow] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const [verifyMsg, setVerifyMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const trimmed = val.trim();
-  const format = validateApiKeyFormat(trimmed);
-  // Only show format hint once user has typed something
-  const showFormatHint = trimmed.length > 0 && !format.ok;
-
-  async function handleSave() {
-    setVerifyMsg(null);
-    if (!format.ok) {
-      setVerifyMsg({ ok: false, text: format.message ?? "Invalid key." });
-      return;
-    }
-    setVerifying(true);
-    const result = await api.verifyKey(trimmed);
-    setVerifying(false);
-    if (!result.ok) {
-      setVerifyMsg({ ok: false, text: result.message ?? "Key verification failed." });
-      return;
-    }
-    onSave(trimmed);
-  }
-
-  return (
-    <div className="sky-modal-backdrop" onClick={onClose}>
-      <div className="sky-modal glass" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-lg font-semibold">OpenWeatherMap API Key</h3>
-          <button className="sky-icon-btn" onClick={onClose} aria-label="Close">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="text-sm opacity-80 mb-3">
-          Get a free key at{" "}
-          <a
-            href="https://home.openweathermap.org/api_keys"
-            target="_blank" rel="noreferrer"
-            className="underline"
-          >
-            openweathermap.org
-          </a>
-          . It's stored only in your browser. New keys can take up to 2 hours to activate.
-        </p>
-
-        <label htmlFor="sky-apikey" className="sr-only">API key</label>
-        <div style={{ position: "relative" }}>
-          <input
-            id="sky-apikey"
-            autoFocus
-            type={show ? "text" : "password"}
-            value={val}
-            onChange={(e) => { setVal(e.target.value); setVerifyMsg(null); }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !verifying) void handleSave(); }}
-            placeholder="32-character API key"
-            className="sky-input"
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={64}
-            aria-invalid={showFormatHint}
-            aria-describedby="sky-apikey-hint"
-            style={{ paddingRight: "2.5rem" }}
-          />
-          <button
-            type="button"
-            onClick={() => setShow((s) => !s)}
-            aria-label={show ? "Hide key" : "Show key"}
-            className="sky-icon-btn"
-            style={{ position: "absolute", right: "0.25rem", top: "50%", transform: "translateY(-50%)" }}
-          >
-            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-        </div>
-
-        <div id="sky-apikey-hint" className="text-xs mt-2 min-h-[1.25rem]" aria-live="polite">
-          {verifyMsg ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: verifyMsg.ok ? "#34d399" : "#fca5a5" }}>
-              {verifyMsg.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
-              {verifyMsg.text}
-            </span>
-          ) : showFormatHint ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: "#fca5a5" }}>
-              <AlertCircle className="h-3.5 w-3.5" />
-              {format.message}
-            </span>
-          ) : format.ok ? (
-            <span className="opacity-70">Looks good — click Save to verify.</span>
-          ) : (
-            <span className="opacity-60">Tip: 32 hex characters (letters a–f, digits 0–9).</span>
-          )}
-        </div>
-
-        <div className="flex justify-end gap-2 mt-3">
-          <button className="sky-btn" onClick={onClose} disabled={verifying}>Cancel</button>
-          <button
-            className="sky-btn sky-btn--primary"
-            onClick={handleSave}
-            disabled={verifying || !format.ok}
-          >
-            {verifying ? (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Verifying…
-              </span>
-            ) : "Save"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
